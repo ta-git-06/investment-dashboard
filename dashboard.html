@@ -99,9 +99,15 @@
           <i data-lucide="calendar-days" class="w-4 h-4 text-slate-400"></i>
           <span>年別日数</span>
         </p>
-        <p id="yearNote" class="text-xs text-slate-400 mb-4">条件を満たした日数（境界を含む）</p>
-        <!-- 指標ごとに小さな表を並べる。PC は横3列、スマホ（768px未満）は縦に積む -->
-        <div id="yearBlocks" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
+        <p id="yearNote" class="text-xs text-slate-400 mb-4">条件を満たした日数（境界を含む）。緑は買い場側、赤は過熱側</p>
+        <!-- 1つの表。見出しは上段が指標のグループ、下段がしきい値の2段 -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead id="yearTableHead" class="text-slate-400"></thead>
+            <tbody id="yearTableBody" class="text-slate-600"></tbody>
+          </table>
+        </div>
+        <p id="yearBlankNote" class="hidden text-xs text-slate-400 mt-3"></p>
       </section>
 
       <!-- テクニカル指標カード -->
@@ -790,64 +796,79 @@
       MA50_LOW: -4,    // S&P500 50日MA乖離率(%) 以下（R列）
     };
     const T = YEAR_THRESHOLDS;
+    // 色: 買い場側は緑、過熱側は赤に統一
+    const BUY_CLS = 'text-emerald-600';
+    const HOT_CLS = 'text-red-500';
     const YEAR_METRICS = [
-      { title: 'Fear &amp; Greed', col: C.FG, parse: num, conds: [
-        { label: `${T.FG_LOW}以下`,  test: v => v <= T.FG_LOW,  cls: 'text-red-500' },
-        { label: `${T.FG_HIGH}以上`, test: v => v >= T.FG_HIGH, cls: 'text-green-600' },
+      { title: 'Fear &amp; Greed', name: 'F&amp;G', col: C.FG, parse: num, conds: [
+        { label: `${T.FG_LOW}以下`,  test: v => v <= T.FG_LOW,  cls: BUY_CLS },
+        { label: `${T.FG_HIGH}以上`, test: v => v >= T.FG_HIGH, cls: HOT_CLS },
       ]},
-      { title: 'SKEW', col: C.SKEW, parse: num, conds: [
-        { label: `${T.SKEW_LOW}以下`,  test: v => v <= T.SKEW_LOW,  cls: 'text-emerald-600' },
-        { label: `${T.SKEW_HIGH}以上`, test: v => v >= T.SKEW_HIGH, cls: 'text-red-500' },
+      { title: 'SKEW', name: 'SKEW', col: C.SKEW, parse: num, conds: [
+        { label: `${T.SKEW_LOW}以下`,  test: v => v <= T.SKEW_LOW,  cls: BUY_CLS },
+        { label: `${T.SKEW_HIGH}以上`, test: v => v >= T.SKEW_HIGH, cls: HOT_CLS },
       ]},
       // 50日MA乖離率は画面の他の場所に出していないので、見出しで「50日」と分かるようにする
-      { title: 'S&amp;P500 50日MA乖離率', col: C.SP500_MA50, parse: pct, conds: [
-        { label: `${T.MA50_LOW}%以下`, test: v => v <= T.MA50_LOW, cls: 'text-emerald-600' },
+      { title: 'S&amp;P500 50日MA乖離率', name: '50日MA乖離率', col: C.SP500_MA50, parse: pct, conds: [
+        { label: `${T.MA50_LOW}%以下`, test: v => v <= T.MA50_LOW, cls: BUY_CLS },
       ]},
     ];
+    // 年ごとに数える。記録日数は「ログ」の行（＝F&G の値がある日。loadData が F&G 空欄の行を除く）。
+    // 各指標の空欄は blank に数え、該当日数には入れない
     function countByYear(rows) {
       const byDate = new Map();                 // 'YYYY-MM-DD' → 行（後の行で上書き）
       for (const r of rows) byDate.set(r[C.DATE].split(' ')[0], r);
       const dates = [...byDate.keys()].sort();
-      const metrics = YEAR_METRICS.map(m => {
-        const years = new Map();                // 'YYYY' → {days, blank, hits[]}
-        for (const d of dates) {
-          const y = d.slice(0, 4);
-          if (!years.has(y)) years.set(y, { days: 0, blank: 0, hits: m.conds.map(() => 0) });
-          const t = years.get(y);
+      const years = new Map();                  // 'YYYY' → {days, metrics:[{blank, hits[]}]}
+      for (const d of dates) {
+        const y = d.slice(0, 4);
+        if (!years.has(y)) years.set(y, {
+          days: 0, metrics: YEAR_METRICS.map(m => ({ blank: 0, hits: m.conds.map(() => 0) })),
+        });
+        const t = years.get(y);
+        t.days += 1;
+        YEAR_METRICS.forEach((m, i) => {
           const v = m.parse(byDate.get(d)[m.col]);
-          if (v === null) { t.blank += 1; continue; }
-          t.days += 1;
-          m.conds.forEach((c, k) => { if (c.test(v)) t.hits[k] += 1; });
-        }
-        return { ...m, years: [...years.entries()] };  // dates が昇順なので年も昇順
-      });
-      return { metrics, first: dates[0], last: dates.at(-1) };
+          if (v === null) { t.metrics[i].blank += 1; return; }
+          m.conds.forEach((c, k) => { if (c.test(v)) t.metrics[i].hits[k] += 1; });
+        });
+      }
+      return { years: [...years.entries()], first: dates[0], last: dates.at(-1) };  // 年は昇順
     }
-    function renderYearBlocks(rows) {
-      const { metrics, first, last } = countByYear(rows);
-      document.getElementById('yearBlocks').innerHTML = metrics.map(m => `
-        <div>
-          <p class="text-xs font-semibold text-slate-600 mb-2">${m.title}</p>
-          <table class="w-full text-xs">
-            <thead>
-              <tr class="border-b border-slate-100 text-slate-400 text-left">
-                <th class="pb-2 pr-3 font-medium whitespace-nowrap">年</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">記録日数</th>
-                ${m.conds.map((c, k) => `<th class="pb-2 ${k < m.conds.length - 1 ? 'pr-3' : ''} font-medium text-right whitespace-nowrap">${c.label}</th>`).join('')}
-              </tr>
-            </thead>
-            <tbody class="text-slate-600">
-              ${m.years.map(([y, t]) => `
-              <tr class="border-b border-slate-100">
-                <td class="py-2 pr-3 text-slate-500 whitespace-nowrap">${y}</td>
-                <td class="py-2 pr-3 text-right whitespace-nowrap">${t.days}</td>
-                ${t.hits.map((h, k) => `<td class="py-2 ${k < t.hits.length - 1 ? 'pr-3' : ''} text-right font-bold whitespace-nowrap ${m.conds[k].cls}">${h}</td>`).join('')}
-              </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>`).join('');
+    function renderYearTable(rows) {
+      const { years, first, last } = countByYear(rows);
+      // スマホ幅に7列を収めるため、セルの左右の余白は狭め（md 以上で広げる）、見出しは折り返しを許す
+      const pad = 'px-1 md:px-2';
+      document.getElementById('yearTableHead').innerHTML = `
+        <tr class="align-bottom">
+          <th rowspan="2" class="pb-2 ${pad} pl-0 font-medium text-left border-b border-slate-100">年</th>
+          <th rowspan="2" class="pb-2 ${pad} font-medium text-right border-b border-slate-100">記録日数</th>
+          ${YEAR_METRICS.map(m => `<th colspan="${m.conds.length}" class="pb-1 ${pad} font-semibold text-slate-500 text-center border-b border-slate-200">${m.title}</th>`).join('')}
+        </tr>
+        <tr class="align-bottom border-b border-slate-100">
+          ${YEAR_METRICS.flatMap(m => m.conds).map(c => `<th class="pt-1 pb-2 ${pad} font-medium text-right md:whitespace-nowrap">${c.label}</th>`).join('')}
+        </tr>`;
+      document.getElementById('yearTableBody').innerHTML = years.map(([y, t]) => `
+        <tr class="border-b border-slate-100">
+          <td class="py-2 ${pad} pl-0 text-slate-500 whitespace-nowrap">${y}</td>
+          <td class="py-2 ${pad} text-right whitespace-nowrap">${t.days}</td>
+          ${YEAR_METRICS.flatMap((m, i) => m.conds.map((c, k) =>
+            `<td class="py-2 ${pad} text-right font-bold whitespace-nowrap ${c.cls}">${t.metrics[i].hits[k]}</td>`)).join('')}
+        </tr>`).join('');
+      // 空欄で分母が変わる年があるときだけ注記を出す（F&G は記録日数そのものなので対象外）
+      const notes = [];
+      for (const [y, t] of years) {
+        YEAR_METRICS.forEach((m, i) => {
+          if (m.col === C.FG || t.metrics[i].blank === 0) return;
+          const b = t.metrics[i].blank;
+          notes.push(`${y}年の${m.name}は空欄が ${b} 日あり、${t.days - b} 日中の件数`);
+        });
+      }
+      const noteEl = document.getElementById('yearBlankNote');
+      noteEl.textContent = notes.length ? `注: ${notes.join('。')}。` : '';
+      noteEl.classList.toggle('hidden', notes.length === 0);
       if (first) {
-        setText('yearNote', `条件を満たした日数（境界を含む）。記録日数は値が入っている日の数。記録期間 ${first} 〜 ${last}`);
+        setText('yearNote', `条件を満たした日数（境界を含む）。緑は買い場側、赤は過熱側。記録期間 ${first} 〜 ${last}`);
       }
     }
 
@@ -1018,7 +1039,7 @@
         renderRciChart('rciNasdaqChart', rows, C.NDQ_RCI_S, C.NDQ_RCI_L, '#059669', '#065f46', 'NASDAQ');
         renderMa21Chart(rows);
         renderSectorTable(rows);
-        renderYearBlocks(rows);
+        renderYearTable(rows);
         renderTable(rows);
         renderFearTable(rows);
       } catch (e) {
