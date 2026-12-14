@@ -93,6 +93,28 @@
         </div>
       </section>
 
+      <!-- Fear & Greed の年別日数 -->
+      <section class="card p-4">
+        <p class="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+          <i data-lucide="calendar-days" class="w-4 h-4 text-slate-400"></i>
+          <span>Fear &amp; Greed の年別日数</span>
+        </p>
+        <p id="fgYearNote" class="text-xs text-slate-400 mb-4">F&amp;G が 25 以下・70 以上だった日数（境界を含む）</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="border-b border-slate-100 text-slate-400 text-left align-bottom">
+                <th class="pb-2 pr-3 font-medium whitespace-nowrap">年</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">記録日数</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">25以下の日数</th>
+                <th class="pb-2 font-medium text-right whitespace-nowrap">70以上の日数</th>
+              </tr>
+            </thead>
+            <tbody id="fgYearTableBody" class="text-slate-600"></tbody>
+          </table>
+        </div>
+      </section>
+
       <!-- テクニカル指標カード -->
       <section>
         <p class="text-xs text-slate-400 uppercase tracking-widest mb-3">テクニカル指標</p>
@@ -765,6 +787,49 @@
       }).join('');
     }
 
+    // ── Fear & Greed の年別日数 ──────────────────────────────
+    // 数えるのは「ログ」の行（A列の日付。値は前営業日のもの＝1日前シフトのまま）。
+    // 同じ日付の行が複数あれば1日として数え、時刻が後の行の値を使う（rows は日時の昇順）。
+    // 年はデータから作るので、新しい年の行が入れば自動で行が増える。
+    const FG_YEAR_LOW  = 25;  // 以下（境界を含む）
+    const FG_YEAR_HIGH = 70;  // 以上（境界を含む）
+    function countFgByYear(rows) {
+      const byDate = new Map();               // 'YYYY-MM-DD' → F&G
+      for (const r of rows) {
+        const v = num(r[C.FG]);
+        if (v === null) continue;
+        byDate.set(r[C.DATE].split(' ')[0], v); // 後の行で上書き
+      }
+      const years = new Map();                // 'YYYY' → {days, low, high}
+      for (const [d, v] of byDate) {
+        const y = d.slice(0, 4);
+        if (!years.has(y)) years.set(y, { days: 0, low: 0, high: 0 });
+        const t = years.get(y);
+        t.days += 1;
+        if (v <= FG_YEAR_LOW)  t.low  += 1;
+        if (v >= FG_YEAR_HIGH) t.high += 1;
+      }
+      const dates = [...byDate.keys()].sort();
+      return {
+        years: [...years.entries()].sort((a, b) => a[0].localeCompare(b[0])),
+        first: dates[0], last: dates.at(-1),
+      };
+    }
+    function renderFgYearTable(rows) {
+      const { years, first, last } = countFgByYear(rows);
+      document.getElementById('fgYearTableBody').innerHTML = years.map(([y, t]) => `
+        <tr class="border-b border-slate-100">
+          <td class="py-2 pr-3 text-slate-500 whitespace-nowrap">${y}</td>
+          <td class="py-2 pr-3 text-right whitespace-nowrap">${t.days}</td>
+          <td class="py-2 pr-3 text-right font-bold text-red-500 whitespace-nowrap">${t.low}</td>
+          <td class="py-2 text-right font-bold text-green-600 whitespace-nowrap">${t.high}</td>
+        </tr>`).join('');
+      if (first) {
+        setText('fgYearNote',
+          `F&G が ${FG_YEAR_LOW} 以下・${FG_YEAR_HIGH} 以上だった日数（境界を含む）。記録期間 ${first} 〜 ${last}`);
+      }
+    }
+
     // ── 極度の恐怖テーブル ────────────────────────────────────
     function renderFearTable(rows) {
       const fearRows = rows.filter(r => {
@@ -932,6 +997,7 @@
         renderRciChart('rciNasdaqChart', rows, C.NDQ_RCI_S, C.NDQ_RCI_L, '#059669', '#065f46', 'NASDAQ');
         renderMa21Chart(rows);
         renderSectorTable(rows);
+        renderFgYearTable(rows);
         renderTable(rows);
         renderFearTable(rows);
       } catch (e) {
