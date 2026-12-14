@@ -93,26 +93,15 @@
         </div>
       </section>
 
-      <!-- Fear & Greed の年別日数 -->
+      <!-- 年別日数（F&G・SKEW・S&P500 50日MA乖離率） -->
       <section class="card p-4">
         <p class="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
           <i data-lucide="calendar-days" class="w-4 h-4 text-slate-400"></i>
-          <span>Fear &amp; Greed の年別日数</span>
+          <span>年別日数</span>
         </p>
-        <p id="fgYearNote" class="text-xs text-slate-400 mb-4">F&amp;G が 25 以下・70 以上だった日数（境界を含む）</p>
-        <div class="overflow-x-auto">
-          <table class="w-full text-xs">
-            <thead>
-              <tr class="border-b border-slate-100 text-slate-400 text-left align-bottom">
-                <th class="pb-2 pr-3 font-medium whitespace-nowrap">年</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">記録日数</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">25以下の日数</th>
-                <th class="pb-2 font-medium text-right whitespace-nowrap">70以上の日数</th>
-              </tr>
-            </thead>
-            <tbody id="fgYearTableBody" class="text-slate-600"></tbody>
-          </table>
-        </div>
+        <p id="yearNote" class="text-xs text-slate-400 mb-4">条件を満たした日数（境界を含む）</p>
+        <!-- 指標ごとに小さな表を並べる。PC は横3列、スマホ（768px未満）は縦に積む -->
+        <div id="yearBlocks" class="grid grid-cols-1 md:grid-cols-3 gap-6"></div>
       </section>
 
       <!-- テクニカル指標カード -->
@@ -787,46 +776,78 @@
       }).join('');
     }
 
-    // ── Fear & Greed の年別日数 ──────────────────────────────
-    // 数えるのは「ログ」の行（A列の日付。値は前営業日のもの＝1日前シフトのまま）。
-    // 同じ日付の行が複数あれば1日として数え、時刻が後の行の値を使う（rows は日時の昇順）。
+    // ── 年別日数（F&G・SKEW・S&P500 50日MA乖離率） ───────────
+    // 数えるのは「ログ」の行（A列の日付の年。値は前営業日のもの＝1日前シフトのまま）。
+    // 同じ日付の行が複数あれば1日として数え、時刻が後の行を使う（rows は日時の昇順）。
+    // 値が空欄・数値にならない行は、その指標では数えない（空欄の件数は blank に入る）。
     // 年はデータから作るので、新しい年の行が入れば自動で行が増える。
-    const FG_YEAR_LOW  = 25;  // 以下（境界を含む）
-    const FG_YEAR_HIGH = 70;  // 以上（境界を含む）
-    function countFgByYear(rows) {
-      const byDate = new Map();               // 'YYYY-MM-DD' → F&G
-      for (const r of rows) {
-        const v = num(r[C.FG]);
-        if (v === null) continue;
-        byDate.set(r[C.DATE].split(' ')[0], v); // 後の行で上書き
-      }
-      const years = new Map();                // 'YYYY' → {days, low, high}
-      for (const [d, v] of byDate) {
-        const y = d.slice(0, 4);
-        if (!years.has(y)) years.set(y, { days: 0, low: 0, high: 0 });
-        const t = years.get(y);
-        t.days += 1;
-        if (v <= FG_YEAR_LOW)  t.low  += 1;
-        if (v >= FG_YEAR_HIGH) t.high += 1;
-      }
+    // しきい値はすべてここ。どれも境界を含む。
+    const YEAR_THRESHOLDS = {
+      FG_LOW: 25,      // F&G 以下
+      FG_HIGH: 70,     // F&G 以上
+      SKEW_LOW: 130,   // SKEW 以下
+      SKEW_HIGH: 150,  // SKEW 以上
+      MA50_LOW: -4,    // S&P500 50日MA乖離率(%) 以下（R列）
+    };
+    const T = YEAR_THRESHOLDS;
+    const YEAR_METRICS = [
+      { title: 'Fear &amp; Greed', col: C.FG, parse: num, conds: [
+        { label: `${T.FG_LOW}以下`,  test: v => v <= T.FG_LOW,  cls: 'text-red-500' },
+        { label: `${T.FG_HIGH}以上`, test: v => v >= T.FG_HIGH, cls: 'text-green-600' },
+      ]},
+      { title: 'SKEW', col: C.SKEW, parse: num, conds: [
+        { label: `${T.SKEW_LOW}以下`,  test: v => v <= T.SKEW_LOW,  cls: 'text-emerald-600' },
+        { label: `${T.SKEW_HIGH}以上`, test: v => v >= T.SKEW_HIGH, cls: 'text-red-500' },
+      ]},
+      // 50日MA乖離率は画面の他の場所に出していないので、見出しで「50日」と分かるようにする
+      { title: 'S&amp;P500 50日MA乖離率', col: C.SP500_MA50, parse: pct, conds: [
+        { label: `${T.MA50_LOW}%以下`, test: v => v <= T.MA50_LOW, cls: 'text-emerald-600' },
+      ]},
+    ];
+    function countByYear(rows) {
+      const byDate = new Map();                 // 'YYYY-MM-DD' → 行（後の行で上書き）
+      for (const r of rows) byDate.set(r[C.DATE].split(' ')[0], r);
       const dates = [...byDate.keys()].sort();
-      return {
-        years: [...years.entries()].sort((a, b) => a[0].localeCompare(b[0])),
-        first: dates[0], last: dates.at(-1),
-      };
+      const metrics = YEAR_METRICS.map(m => {
+        const years = new Map();                // 'YYYY' → {days, blank, hits[]}
+        for (const d of dates) {
+          const y = d.slice(0, 4);
+          if (!years.has(y)) years.set(y, { days: 0, blank: 0, hits: m.conds.map(() => 0) });
+          const t = years.get(y);
+          const v = m.parse(byDate.get(d)[m.col]);
+          if (v === null) { t.blank += 1; continue; }
+          t.days += 1;
+          m.conds.forEach((c, k) => { if (c.test(v)) t.hits[k] += 1; });
+        }
+        return { ...m, years: [...years.entries()] };  // dates が昇順なので年も昇順
+      });
+      return { metrics, first: dates[0], last: dates.at(-1) };
     }
-    function renderFgYearTable(rows) {
-      const { years, first, last } = countFgByYear(rows);
-      document.getElementById('fgYearTableBody').innerHTML = years.map(([y, t]) => `
-        <tr class="border-b border-slate-100">
-          <td class="py-2 pr-3 text-slate-500 whitespace-nowrap">${y}</td>
-          <td class="py-2 pr-3 text-right whitespace-nowrap">${t.days}</td>
-          <td class="py-2 pr-3 text-right font-bold text-red-500 whitespace-nowrap">${t.low}</td>
-          <td class="py-2 text-right font-bold text-green-600 whitespace-nowrap">${t.high}</td>
-        </tr>`).join('');
+    function renderYearBlocks(rows) {
+      const { metrics, first, last } = countByYear(rows);
+      document.getElementById('yearBlocks').innerHTML = metrics.map(m => `
+        <div>
+          <p class="text-xs font-semibold text-slate-600 mb-2">${m.title}</p>
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="border-b border-slate-100 text-slate-400 text-left">
+                <th class="pb-2 pr-3 font-medium whitespace-nowrap">年</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">記録日数</th>
+                ${m.conds.map((c, k) => `<th class="pb-2 ${k < m.conds.length - 1 ? 'pr-3' : ''} font-medium text-right whitespace-nowrap">${c.label}</th>`).join('')}
+              </tr>
+            </thead>
+            <tbody class="text-slate-600">
+              ${m.years.map(([y, t]) => `
+              <tr class="border-b border-slate-100">
+                <td class="py-2 pr-3 text-slate-500 whitespace-nowrap">${y}</td>
+                <td class="py-2 pr-3 text-right whitespace-nowrap">${t.days}</td>
+                ${t.hits.map((h, k) => `<td class="py-2 ${k < t.hits.length - 1 ? 'pr-3' : ''} text-right font-bold whitespace-nowrap ${m.conds[k].cls}">${h}</td>`).join('')}
+              </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`).join('');
       if (first) {
-        setText('fgYearNote',
-          `F&G が ${FG_YEAR_LOW} 以下・${FG_YEAR_HIGH} 以上だった日数（境界を含む）。記録期間 ${first} 〜 ${last}`);
+        setText('yearNote', `条件を満たした日数（境界を含む）。記録日数は値が入っている日の数。記録期間 ${first} 〜 ${last}`);
       }
     }
 
@@ -997,7 +1018,7 @@
         renderRciChart('rciNasdaqChart', rows, C.NDQ_RCI_S, C.NDQ_RCI_L, '#059669', '#065f46', 'NASDAQ');
         renderMa21Chart(rows);
         renderSectorTable(rows);
-        renderFgYearTable(rows);
+        renderYearBlocks(rows);
         renderTable(rows);
         renderFearTable(rows);
       } catch (e) {
