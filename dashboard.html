@@ -93,22 +93,9 @@
         </div>
       </section>
 
-      <!-- 年別日数（F&G・SKEW・S&P500 50日MA乖離率） -->
-      <section class="card p-4">
-        <p class="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
-          <i data-lucide="calendar-days" class="w-4 h-4 text-slate-400"></i>
-          <span>年別日数</span>
-        </p>
-        <p id="yearNote" class="text-xs text-slate-400 mb-4">条件を満たした日数（境界を含む）。緑は買い場側、赤は過熱側</p>
-        <!-- 1つの表。見出しは上段が指標のグループ、下段がしきい値の2段 -->
-        <div class="overflow-x-auto">
-          <table class="w-full text-xs">
-            <thead id="yearTableHead" class="text-slate-400"></thead>
-            <tbody id="yearTableBody" class="text-slate-600"></tbody>
-          </table>
-        </div>
-        <p id="yearBlankNote" class="hidden text-xs text-slate-400 mt-3"></p>
-      </section>
+      <!-- 年別日数（2枚）。中身は renderYearCards() が作る。
+           PC（1024px以上）は横に2枚、それより狭い幅は縦に積む -->
+      <div id="yearCards" class="grid grid-cols-1 lg:grid-cols-2 gap-6"></div>
 
       <!-- テクニカル指標カード -->
       <section>
@@ -782,94 +769,117 @@
       }).join('');
     }
 
-    // ── 年別日数（F&G・SKEW・S&P500 50日MA乖離率） ───────────
+    // ── 年別日数（2枚: F&G ／ SKEW・50日MA乖離率） ─────────────
     // 数えるのは「ログ」の行（A列の日付の年。値は前営業日のもの＝1日前シフトのまま）。
     // 同じ日付の行が複数あれば1日として数え、時刻が後の行を使う（rows は日時の昇順）。
-    // 値が空欄・数値にならない行は、その指標では数えない（空欄の件数は blank に入る）。
+    // 記録日数はログの行数（＝F&G の値がある日。loadData が F&G 空欄の行を除く）。
+    // SKEW・R列の空欄や数値にならない値はその列で数えず、空欄がある年だけカードの下に注記を出す。
     // 年はデータから作るので、新しい年の行が入れば自動で行が増える。
-    // しきい値はすべてここ。どれも境界を含む。
+    // しきい値はすべてここ。どれも境界を含む。F&G は重ねて数える（10以下の日は15以下・25以下にも入る）
     const YEAR_THRESHOLDS = {
-      FG_LOW: 25,      // F&G 以下
-      FG_HIGH: 70,     // F&G 以上
-      SKEW_LOW: 130,   // SKEW 以下
-      SKEW_HIGH: 150,  // SKEW 以上
-      MA50_LOW: -4,    // S&P500 50日MA乖離率(%) 以下（R列）
+      FG_LOW:  [10, 15, 25],   // F&G 以下
+      FG_HIGH: [65, 70, 75],   // F&G 以上
+      SKEW_LOW: 130,           // SKEW 以下
+      SKEW_HIGH: 150,          // SKEW 以上
+      MA50_LOW: -4,            // S&P500 50日MA乖離率(%) 以下（R列）
+      MA50_HIGH: 3,            // S&P500 50日MA乖離率(%) 以上（R列）
     };
     const T = YEAR_THRESHOLDS;
     // 色: 買い場側は緑、過熱側は赤に統一
     const BUY_CLS = 'text-emerald-600';
     const HOT_CLS = 'text-red-500';
-    const YEAR_METRICS = [
-      { title: 'Fear &amp; Greed', name: 'F&amp;G', col: C.FG, parse: num, conds: [
-        { label: `${T.FG_LOW}以下`,  test: v => v <= T.FG_LOW,  cls: BUY_CLS },
-        { label: `${T.FG_HIGH}以上`, test: v => v >= T.FG_HIGH, cls: HOT_CLS },
-      ]},
-      { title: 'SKEW', name: 'SKEW', col: C.SKEW, parse: num, conds: [
-        { label: `${T.SKEW_LOW}以下`,  test: v => v <= T.SKEW_LOW,  cls: BUY_CLS },
-        { label: `${T.SKEW_HIGH}以上`, test: v => v >= T.SKEW_HIGH, cls: HOT_CLS },
-      ]},
-      // 50日MA乖離率は画面の他の場所に出していないので、見出しで「50日」と分かるようにする
-      { title: 'S&amp;P500 50日MA乖離率', name: '50日MA乖離率', col: C.SP500_MA50, parse: pct, conds: [
-        { label: `${T.MA50_LOW}%以下`, test: v => v <= T.MA50_LOW, cls: BUY_CLS },
-      ]},
+    // 見出しの折り返し位置を語の切れ目だけにする（スマホ幅で「10以 / 下」のように切れないように）
+    const nw = (...parts) => parts.map(p => `<span class="whitespace-nowrap">${p}</span>`).join('<wbr>');
+    const below = (t, unit = '') => ({ label: nw(`${t}${unit}`, '以下'), test: v => v <= t, cls: BUY_CLS });
+    const above = (t, unit = '') => ({ label: nw(`${t > 0 && unit ? '+' : ''}${t}${unit}`, '以上'), test: v => v >= t, cls: HOT_CLS });
+    const YEAR_CARDS = [
+      { title: 'Fear &amp; Greed の年別日数',
+        desc: 'F&amp;G がしきい値以下・以上だった日数（境界を含み、重ねて数える）',
+        groups: [
+          { title: 'Fear &amp; Greed', name: 'F&amp;G', col: C.FG, parse: num,
+            conds: [...T.FG_LOW.map(t => below(t)), ...T.FG_HIGH.map(t => above(t))] },
+        ]},
+      { title: 'SKEW・50日MA乖離率の年別日数',
+        desc: '条件を満たした日数（境界を含む）',
+        groups: [
+          { title: 'SKEW', name: 'SKEW', col: C.SKEW, parse: num,
+            conds: [below(T.SKEW_LOW), above(T.SKEW_HIGH)] },
+          // 50日MA乖離率は画面の他の場所に出していないので、見出しで「50日」と分かるようにする
+          { title: nw('S&amp;P500&nbsp;', '50日MA', '乖離率'), name: '50日MA乖離率', col: C.SP500_MA50, parse: pct,
+            conds: [below(T.MA50_LOW, '%'), above(T.MA50_HIGH, '%')] },
+        ]},
     ];
-    // 年ごとに数える。記録日数は「ログ」の行（＝F&G の値がある日。loadData が F&G 空欄の行を除く）。
-    // 各指標の空欄は blank に数え、該当日数には入れない
-    function countByYear(rows) {
+    // 1枚分を年ごとに数える
+    function countByYear(rows, card) {
       const byDate = new Map();                 // 'YYYY-MM-DD' → 行（後の行で上書き）
       for (const r of rows) byDate.set(r[C.DATE].split(' ')[0], r);
       const dates = [...byDate.keys()].sort();
-      const years = new Map();                  // 'YYYY' → {days, metrics:[{blank, hits[]}]}
+      const years = new Map();                  // 'YYYY' → {days, groups:[{blank, hits[]}]}
       for (const d of dates) {
         const y = d.slice(0, 4);
         if (!years.has(y)) years.set(y, {
-          days: 0, metrics: YEAR_METRICS.map(m => ({ blank: 0, hits: m.conds.map(() => 0) })),
+          days: 0, groups: card.groups.map(g => ({ blank: 0, hits: g.conds.map(() => 0) })),
         });
         const t = years.get(y);
         t.days += 1;
-        YEAR_METRICS.forEach((m, i) => {
-          const v = m.parse(byDate.get(d)[m.col]);
-          if (v === null) { t.metrics[i].blank += 1; return; }
-          m.conds.forEach((c, k) => { if (c.test(v)) t.metrics[i].hits[k] += 1; });
+        card.groups.forEach((g, i) => {
+          const v = g.parse(byDate.get(d)[g.col]);
+          if (v === null) { t.groups[i].blank += 1; return; }
+          g.conds.forEach((c, k) => { if (c.test(v)) t.groups[i].hits[k] += 1; });
         });
       }
       return { years: [...years.entries()], first: dates[0], last: dates.at(-1) };  // 年は昇順
     }
-    function renderYearTable(rows) {
-      const { years, first, last } = countByYear(rows);
-      // スマホ幅に7列を収めるため、セルの左右の余白は狭め（md 以上で広げる）、見出しは折り返しを許す
-      const pad = 'px-1 md:px-2';
-      document.getElementById('yearTableHead').innerHTML = `
-        <tr class="align-bottom">
-          <th rowspan="2" class="pb-2 ${pad} pl-0 font-medium text-left border-b border-slate-100">年</th>
-          <th rowspan="2" class="pb-2 ${pad} font-medium text-right border-b border-slate-100">記録日数</th>
-          ${YEAR_METRICS.map(m => `<th colspan="${m.conds.length}" class="pb-1 ${pad} font-semibold text-slate-500 text-center border-b border-slate-200">${m.title}</th>`).join('')}
-        </tr>
-        <tr class="align-bottom border-b border-slate-100">
-          ${YEAR_METRICS.flatMap(m => m.conds).map(c => `<th class="pt-1 pb-2 ${pad} font-medium text-right md:whitespace-nowrap">${c.label}</th>`).join('')}
-        </tr>`;
-      document.getElementById('yearTableBody').innerHTML = years.map(([y, t]) => `
-        <tr class="border-b border-slate-100">
-          <td class="py-2 ${pad} pl-0 text-slate-500 whitespace-nowrap">${y}</td>
-          <td class="py-2 ${pad} text-right whitespace-nowrap">${t.days}</td>
-          ${YEAR_METRICS.flatMap((m, i) => m.conds.map((c, k) =>
-            `<td class="py-2 ${pad} text-right font-bold whitespace-nowrap ${c.cls}">${t.metrics[i].hits[k]}</td>`)).join('')}
-        </tr>`).join('');
-      // 空欄で分母が変わる年があるときだけ注記を出す（F&G は記録日数そのものなので対象外）
+    function yearCardHtml(card, rows) {
+      const { years, first, last } = countByYear(rows, card);
+      // スマホ幅に収めるため、セルの左右の余白は狭め（md 以上で広げる）、しきい値の見出しは折り返しを許す
+      const pad = 'px-0.5 sm:px-1 md:px-2';  // 640px 未満はさらに詰める（320px 幅でも8列を収める）
+      const conds = card.groups.flatMap(g => g.conds);
+      const twoTier = card.groups.length > 1;   // 指標が2つ以上なら、上段に指標・下段にしきい値の2段
+      const condTh = c => `<th class="pt-1 pb-2 ${pad} font-medium text-right md:whitespace-nowrap">${c.label}</th>`;
+      const head = twoTier ? `
+          <tr class="align-bottom">
+            <th rowspan="2" class="pb-2 ${pad} pl-0 font-medium text-left border-b border-slate-100">年</th>
+            <th rowspan="2" class="pb-2 ${pad} font-medium text-right border-b border-slate-100">${nw('記録', '日数')}</th>
+            ${card.groups.map(g => `<th colspan="${g.conds.length}" class="pb-1 ${pad} font-semibold text-slate-500 text-center border-b border-slate-200">${g.title}</th>`).join('')}
+          </tr>
+          <tr class="align-bottom border-b border-slate-100">${conds.map(condTh).join('')}</tr>` : `
+          <tr class="align-bottom border-b border-slate-100">
+            <th class="pb-2 ${pad} pl-0 font-medium text-left">年</th>
+            <th class="pb-2 ${pad} font-medium text-right">${nw('記録', '日数')}</th>
+            ${conds.map(condTh).join('')}
+          </tr>`;
+      const body = years.map(([y, t]) => `
+          <tr class="border-b border-slate-100">
+            <td class="py-2 ${pad} pl-0 text-slate-500 whitespace-nowrap">${y}</td>
+            <td class="py-2 ${pad} text-right whitespace-nowrap">${t.days}</td>
+            ${card.groups.flatMap((g, i) => g.conds.map((c, k) =>
+              `<td class="py-2 ${pad} text-right font-bold whitespace-nowrap ${c.cls}">${t.groups[i].hits[k]}</td>`)).join('')}
+          </tr>`).join('');
+      // 空欄で分母が変わる年があるときだけ注記（F&G は記録日数そのものなので対象外）
       const notes = [];
-      for (const [y, t] of years) {
-        YEAR_METRICS.forEach((m, i) => {
-          if (m.col === C.FG || t.metrics[i].blank === 0) return;
-          const b = t.metrics[i].blank;
-          notes.push(`${y}年の${m.name}は空欄が ${b} 日あり、${t.days - b} 日中の件数`);
-        });
-      }
-      const noteEl = document.getElementById('yearBlankNote');
-      noteEl.textContent = notes.length ? `注: ${notes.join('。')}。` : '';
-      noteEl.classList.toggle('hidden', notes.length === 0);
-      if (first) {
-        setText('yearNote', `条件を満たした日数（境界を含む）。緑は買い場側、赤は過熱側。記録期間 ${first} 〜 ${last}`);
-      }
+      for (const [y, t] of years) card.groups.forEach((g, i) => {
+        const b = t.groups[i].blank;
+        if (g.col !== C.FG && b > 0) notes.push(`${y}年の${g.name}は空欄が ${b} 日あり、${t.days - b} 日中の件数`);
+      });
+      return `
+      <section class="card p-4 min-w-0">
+        <p class="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+          <i data-lucide="calendar-days" class="w-4 h-4 text-slate-400"></i>
+          <span>${card.title}</span>
+        </p>
+        <p class="text-xs text-slate-400 mb-4">${card.desc}。緑は買い場側、赤は過熱側${first ? `。記録期間 ${first} 〜 ${last}` : ''}</p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs">
+            <thead class="text-slate-400">${head}</thead>
+            <tbody class="text-slate-600">${body}</tbody>
+          </table>
+        </div>
+        ${notes.length ? `<p class="year-blank-note text-xs text-slate-400 mt-3">注: ${notes.join('。')}。</p>` : ''}
+      </section>`;
+    }
+    function renderYearCards(rows) {
+      document.getElementById('yearCards').innerHTML = YEAR_CARDS.map(card => yearCardHtml(card, rows)).join('');
     }
 
     // ── 極度の恐怖テーブル ────────────────────────────────────
@@ -1039,7 +1049,7 @@
         renderRciChart('rciNasdaqChart', rows, C.NDQ_RCI_S, C.NDQ_RCI_L, '#059669', '#065f46', 'NASDAQ');
         renderMa21Chart(rows);
         renderSectorTable(rows);
-        renderYearTable(rows);
+        renderYearCards(rows);
         renderTable(rows);
         renderFearTable(rows);
       } catch (e) {
