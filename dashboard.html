@@ -112,11 +112,11 @@
             <p id="sp500-rci-l-label" class="text-xs mt-1 text-slate-500 flex items-center gap-1">—</p>
           </div>
 
-          <!-- S&P500 50日MA乖離率 -->
+          <!-- S&P500 21日MA乖離率 -->
           <div class="card p-4">
-            <p class="text-xs text-slate-400 mb-1">S&amp;P500 50日MA乖離率</p>
-            <p id="sp500-ma50" class="text-3xl font-black text-blue-600">—</p>
-            <p id="sp500-ma50-label" class="text-xs mt-1 text-slate-500 flex items-center gap-1">—</p>
+            <p class="text-xs text-slate-400 mb-1">S&amp;P500 21日MA乖離率</p>
+            <p id="sp500-ma21" class="text-3xl font-black text-blue-600">—</p>
+            <p id="sp500-ma21-label" class="text-xs mt-1 text-slate-500 flex items-center gap-1">—</p>
           </div>
 
           <!-- NASDAQ RCI 短期 -->
@@ -133,11 +133,11 @@
             <p id="ndq-rci-l-label" class="text-xs mt-1 text-slate-500 flex items-center gap-1">—</p>
           </div>
 
-          <!-- NASDAQ 50日MA乖離率 -->
+          <!-- NASDAQ 21日MA乖離率 -->
           <div class="card p-4">
-            <p class="text-xs text-slate-400 mb-1">NASDAQ 50日MA乖離率</p>
-            <p id="ndq-ma50" class="text-3xl font-black text-emerald-600">—</p>
-            <p id="ndq-ma50-label" class="text-xs mt-1 text-slate-500 flex items-center gap-1">—</p>
+            <p class="text-xs text-slate-400 mb-1">NASDAQ 21日MA乖離率</p>
+            <p id="ndq-ma21" class="text-3xl font-black text-emerald-600">—</p>
+            <p id="ndq-ma21-label" class="text-xs mt-1 text-slate-500 flex items-center gap-1">—</p>
           </div>
 
         </div>
@@ -202,11 +202,11 @@
         <div class="chart-wrap"><canvas id="rciNasdaqChart"></canvas></div>
       </section>
 
-      <!-- 50日MA乖離率 推移 -->
+      <!-- 21日MA乖離率 推移 -->
       <section class="card p-4">
-        <p class="text-sm font-semibold text-slate-700 mb-1">50日MA乖離率 推移</p>
-        <p class="text-xs text-slate-400 mb-4">青：S&amp;P500　緑：NASDAQ　マイナスは50日MAを下回る（買いチャンスの目安）</p>
-        <div class="chart-wrap"><canvas id="ma50Chart"></canvas></div>
+        <p class="text-sm font-semibold text-slate-700 mb-1">21日MA乖離率 推移</p>
+        <p class="text-xs text-slate-400 mb-4">青：S&amp;P500　緑：NASDAQ　マイナスは21日MAを下回る。-3% の破線は「大きく下方乖離」の目安</p>
+        <div class="chart-wrap"><canvas id="ma21Chart"></canvas></div>
       </section>
 
       <!-- 直近テーブル -->
@@ -291,6 +291,8 @@
       NDQ_RCI_S: 15,   NDQ_RCI_L: 16,
       SP500_MA50: 17,  NDQ_MA50: 18,
       SECTOR_START: 19,  // T列（0始まり）〜 AD列(29)
+      // 21日MA乖離率（AE・AF列）。画面には21日だけを出す。50日（R・S）はシートにのみ記録
+      SP500_MA21: 30,  NDQ_MA21: 31,
     };
 
     // セクター別 ETF。並びは fetcher.SECTOR_ETFS / スプシの T〜AD 列順と一致させる。
@@ -356,11 +358,14 @@
       if (v >= 60)  return badge('arrow-up', '買われすぎ', 'text-red-500');
       return badge('minus', '通常範囲', 'text-slate-400');
     }
+    // 21日MA乖離率のラベル。±3% は 2026-12-14 の21日分布から決めた
+    // （S&P500 の21日が -3% 以下になるのは全体の約5%、+3% 超は約10%）
+    const MA21_STRONG = 3;
     function maDevLabel(v) {
       if (v === null) return '—';
-      if (v <= -5) return badge('trending-down', '大きく下方乖離', 'text-emerald-600');
+      if (v <= -MA21_STRONG) return badge('trending-down', '大きく下方乖離', 'text-emerald-600');
       if (v <  0)  return badge('arrow-down-right', '下方乖離', 'text-emerald-500');
-      if (v >  5)  return badge('trending-up', '大きく上方乖離', 'text-red-500');
+      if (v >  MA21_STRONG) return badge('trending-up', '大きく上方乖離', 'text-red-500');
       return badge('arrow-up-right', '上方乖離', 'text-slate-400');
     }
     function setText(id, text) {
@@ -441,8 +446,8 @@
       const spRciL = num(r[C.SP500_RCI_L]);
       const ndRciS = num(r[C.NDQ_RCI_S]);
       const ndRciL = num(r[C.NDQ_RCI_L]);
-      const spMa   = pct(r[C.SP500_MA50]);
-      const ndMa   = pct(r[C.NDQ_MA50]);
+      const spMa   = pct(r[C.SP500_MA21]);
+      const ndMa   = pct(r[C.NDQ_MA21]);
 
       setText('sp500-rci-s', spRciS !== null ? spRciS.toFixed(1) : '—');
       setHTML('sp500-rci-s-label', rciLabel(spRciS));
@@ -452,10 +457,10 @@
       setHTML('ndq-rci-s-label', rciLabel(ndRciS));
       setText('ndq-rci-l', ndRciL !== null ? ndRciL.toFixed(1) : '—');
       setHTML('ndq-rci-l-label', rciLabel(ndRciL));
-      setText('sp500-ma50', spMa !== null ? `${spMa >= 0 ? '+' : ''}${spMa.toFixed(2)}%` : '—');
-      setHTML('sp500-ma50-label', maDevLabel(spMa));
-      setText('ndq-ma50', ndMa !== null ? `${ndMa >= 0 ? '+' : ''}${ndMa.toFixed(2)}%` : '—');
-      setHTML('ndq-ma50-label', maDevLabel(ndMa));
+      setText('sp500-ma21', spMa !== null ? `${spMa >= 0 ? '+' : ''}${spMa.toFixed(2)}%` : '—');
+      setHTML('sp500-ma21-label', maDevLabel(spMa));
+      setText('ndq-ma21', ndMa !== null ? `${ndMa >= 0 ? '+' : ''}${ndMa.toFixed(2)}%` : '—');
+      setHTML('ndq-ma21-label', maDevLabel(ndMa));
 
       // 最終更新
       document.getElementById('lastUpdated').textContent = `最終更新: ${r[C.DATE]}`;
@@ -689,17 +694,17 @@
       });
     }
 
-    function renderMa50Chart(rows) {
-      const valid = rows.filter(r => (r[C.SP500_MA50] || r[C.NDQ_MA50]));
+    function renderMa21Chart(rows) {
+      const valid = rows.filter(r => (r[C.SP500_MA21] || r[C.NDQ_MA21]));
       const labels = valid.map(r => r[C.DATE].split(' ')[0]);
-      new Chart(document.getElementById('ma50Chart'), {
+      new Chart(document.getElementById('ma21Chart'), {
         type: 'line',
         data: {
           labels,
           datasets: [
             {
               label: 'S&P500',
-              data: valid.map(r => pct(r[C.SP500_MA50])),
+              data: valid.map(r => pct(r[C.SP500_MA21])),
               borderColor: '#2563eb',
               backgroundColor: 'rgba(37,99,235,0.05)',
               fill: false,
@@ -710,7 +715,7 @@
             },
             {
               label: 'NASDAQ',
-              data: valid.map(r => pct(r[C.NDQ_MA50])),
+              data: valid.map(r => pct(r[C.NDQ_MA21])),
               borderColor: '#059669',
               backgroundColor: 'rgba(5,150,105,0.05)',
               fill: false,
@@ -729,6 +734,7 @@
             annotation: {
               annotations: {
                 zero: { type: 'line', yMin: 0, yMax: 0, borderColor: 'rgba(0,0,0,0.12)', borderWidth: 1, borderDash: [5,5] },
+                buy:  { type: 'line', yMin: -MA21_STRONG, yMax: -MA21_STRONG, borderColor: 'rgba(34,197,94,0.4)', borderWidth: 1, borderDash: [4,4] },
               }
             }
           },
@@ -951,7 +957,7 @@
         renderCombinedChart(rows);
         renderRciChart('rciSp500Chart', rows, C.SP500_RCI_S, C.SP500_RCI_L, '#2563eb', '#1e40af', 'S&P500');
         renderRciChart('rciNasdaqChart', rows, C.NDQ_RCI_S, C.NDQ_RCI_L, '#059669', '#065f46', 'NASDAQ');
-        renderMa50Chart(rows);
+        renderMa21Chart(rows);
         renderSectorTable(rows);
         renderTable(rows);
         renderFearTable(rows);
