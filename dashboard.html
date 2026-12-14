@@ -215,22 +215,16 @@
         <div class="overflow-x-auto">
           <table class="w-full text-xs">
             <thead>
-              <tr class="border-b border-slate-100 text-slate-400 text-left">
+              <tr class="border-b border-slate-100 text-slate-400 text-left align-bottom">
                 <th class="pb-2 pr-3 font-medium whitespace-nowrap">日付</th>
                 <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">F&amp;G</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SKEW</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 RCI(10)</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 RCI(30)</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 MA50</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NDQ RCI(10)</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NDQ RCI(30)</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NDQ MA50</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">S&amp;P500</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 10万円→</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 損益</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NASDAQ</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NDQ 10万円→</th>
-                <th class="pb-2 font-medium text-right whitespace-nowrap">NDQ 損益</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap hidden md:table-cell">SKEW</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap hidden md:table-cell">S&amp;P500<br>RCI 短/長</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">S&amp;P500<br>21日</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap hidden md:table-cell">NASDAQ<br>RCI 短/長</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NASDAQ<br>21日</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">S&amp;P500<br>損益</th>
+                <th class="pb-2 font-medium text-right whitespace-nowrap hidden md:table-cell">NASDAQ<br>損益</th>
               </tr>
             </thead>
             <tbody id="tableBody" class="text-slate-600"></tbody>
@@ -248,22 +242,16 @@
         <div class="overflow-x-auto">
           <table class="w-full text-xs">
             <thead>
-              <tr class="border-b border-slate-100 text-slate-400 text-left">
+              <tr class="border-b border-slate-100 text-slate-400 text-left align-bottom">
                 <th class="pb-2 pr-3 font-medium whitespace-nowrap">日付</th>
                 <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">F&amp;G</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SKEW</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 RCI(10)</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 RCI(30)</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 MA50</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NDQ RCI(10)</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NDQ RCI(30)</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NDQ MA50</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">S&amp;P500</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 10万円→</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">SP500 損益</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NASDAQ</th>
-                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NDQ 10万円→</th>
-                <th class="pb-2 font-medium text-right whitespace-nowrap">NDQ 損益</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap hidden md:table-cell">SKEW</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap hidden md:table-cell">S&amp;P500<br>RCI 短/長</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">S&amp;P500<br>21日</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap hidden md:table-cell">NASDAQ<br>RCI 短/長</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">NASDAQ<br>21日</th>
+                <th class="pb-2 pr-3 font-medium text-right whitespace-nowrap">S&amp;P500<br>損益</th>
+                <th class="pb-2 font-medium text-right whitespace-nowrap hidden md:table-cell">NASDAQ<br>損益</th>
               </tr>
             </thead>
             <tbody id="fearTableBody" class="text-slate-600"></tbody>
@@ -747,29 +735,33 @@
     }
 
     // ── テーブル描画 ──────────────────────────────────────────
+    // 損益 "+¥20,395 (+20.4%)" から "+20.4%" だけを取り出す（円額は表に出さない）
+    function pnlPct(str) {
+      if (!str) return '—';
+      const m = String(str).match(/\(([+-]?[\d.]+%)\)/);
+      return m ? m[1] : str;
+    }
+    // 「直近の記録」「極度の恐怖ゾーン」共通の行セル。
+    // hidden md:table-cell の列はスマホ幅（768px未満）で隠す
+    function recordCells(r) {
+      const score = num(r[C.FG]) ?? 0;
+      const rciPair = (s, l) => `${fmtRci(r[s])} / ${fmtRci(r[l])}`;
+      return `
+          <td class="py-2 pr-3 text-slate-400 whitespace-nowrap">${r[C.DATE].split(' ')[0]}</td>
+          <td class="py-2 pr-3 text-right font-bold whitespace-nowrap" style="color:${fgColor(score)}">${Math.round(score)}</td>
+          <td class="py-2 pr-3 text-right text-cyan-500 whitespace-nowrap hidden md:table-cell">${r[C.SKEW] || '—'}</td>
+          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap hidden md:table-cell">${rciPair(C.SP500_RCI_S, C.SP500_RCI_L)}</td>
+          <td class="py-2 pr-3 text-right text-blue-600 whitespace-nowrap">${fmtMa(r[C.SP500_MA21])}</td>
+          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap hidden md:table-cell">${rciPair(C.NDQ_RCI_S, C.NDQ_RCI_L)}</td>
+          <td class="py-2 pr-3 text-right text-emerald-600 whitespace-nowrap">${fmtMa(r[C.NDQ_MA21])}</td>
+          <td class="py-2 pr-3 text-right whitespace-nowrap ${pnlClass(r[C.SP500_PNL])}">${pnlPct(r[C.SP500_PNL])}</td>
+          <td class="py-2 text-right whitespace-nowrap hidden md:table-cell ${pnlClass(r[C.NASDAQ_PNL])}">${pnlPct(r[C.NASDAQ_PNL])}</td>`;
+    }
+
     function renderTable(rows) {
       const recent = [...rows].reverse().slice(0, 10);
       document.getElementById('tableBody').innerHTML = recent.map(r => {
-        const score = num(r[C.FG]) ?? 0;
-        const spInv = num(r[C.SP500_INV]);
-        const ndInv = num(r[C.NASDAQ_INV]);
-        return `<tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors">
-          <td class="py-2 pr-3 text-slate-400 whitespace-nowrap">${r[C.DATE].split(' ')[0]}</td>
-          <td class="py-2 pr-3 text-right font-bold whitespace-nowrap" style="color:${fgColor(score)}">${Math.round(score)}</td>
-          <td class="py-2 pr-3 text-right text-cyan-500 whitespace-nowrap">${r[C.SKEW] || '—'}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtRci(r[C.SP500_RCI_S])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtRci(r[C.SP500_RCI_L])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtMa(r[C.SP500_MA50])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtRci(r[C.NDQ_RCI_S])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtRci(r[C.NDQ_RCI_L])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtMa(r[C.NDQ_MA50])}</td>
-          <td class="py-2 pr-3 text-right text-blue-600 whitespace-nowrap">${r[C.SP500] ? num(r[C.SP500])?.toLocaleString() : '—'}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${spInv !== null ? '¥' + spInv.toLocaleString() : '—'}</td>
-          <td class="py-2 pr-3 text-right whitespace-nowrap ${pnlClass(r[C.SP500_PNL])}">${r[C.SP500_PNL] || '—'}</td>
-          <td class="py-2 pr-3 text-right text-emerald-600 whitespace-nowrap">${r[C.NASDAQ] ? num(r[C.NASDAQ])?.toLocaleString() : '—'}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${ndInv !== null ? '¥' + ndInv.toLocaleString() : '—'}</td>
-          <td class="py-2 text-right whitespace-nowrap ${pnlClass(r[C.NASDAQ_PNL])}">${r[C.NASDAQ_PNL] || '—'}</td>
-        </tr>`;
+        return `<tr class="border-b border-slate-100 hover:bg-slate-50 transition-colors">${recordCells(r)}</tr>`;
       }).join('');
     }
 
@@ -789,26 +781,7 @@
       }
 
       tbody.innerHTML = fearRows.map(r => {
-        const score = num(r[C.FG]) ?? 0;
-        const spInv = num(r[C.SP500_INV]);
-        const ndInv = num(r[C.NASDAQ_INV]);
-        return `<tr class="border-b border-slate-100 hover:bg-red-50 transition-colors">
-          <td class="py-2 pr-3 text-slate-400 whitespace-nowrap">${r[C.DATE].split(' ')[0]}</td>
-          <td class="py-2 pr-3 text-right font-bold whitespace-nowrap" style="color:${fgColor(score)}">${Math.round(score)}</td>
-          <td class="py-2 pr-3 text-right text-cyan-500 whitespace-nowrap">${r[C.SKEW] || '—'}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtRci(r[C.SP500_RCI_S])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtRci(r[C.SP500_RCI_L])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtMa(r[C.SP500_MA50])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtRci(r[C.NDQ_RCI_S])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtRci(r[C.NDQ_RCI_L])}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${fmtMa(r[C.NDQ_MA50])}</td>
-          <td class="py-2 pr-3 text-right text-blue-600 whitespace-nowrap">${r[C.SP500] ? num(r[C.SP500])?.toLocaleString() : '—'}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${spInv !== null ? '¥' + spInv.toLocaleString() : '—'}</td>
-          <td class="py-2 pr-3 text-right whitespace-nowrap ${pnlClass(r[C.SP500_PNL])}">${r[C.SP500_PNL] || '—'}</td>
-          <td class="py-2 pr-3 text-right text-emerald-600 whitespace-nowrap">${r[C.NASDAQ] ? num(r[C.NASDAQ])?.toLocaleString() : '—'}</td>
-          <td class="py-2 pr-3 text-right text-slate-600 whitespace-nowrap">${ndInv !== null ? '¥' + ndInv.toLocaleString() : '—'}</td>
-          <td class="py-2 text-right whitespace-nowrap ${pnlClass(r[C.NASDAQ_PNL])}">${r[C.NASDAQ_PNL] || '—'}</td>
-        </tr>`;
+        return `<tr class="border-b border-slate-100 hover:bg-red-50 transition-colors">${recordCells(r)}</tr>`;
       }).join('');
     }
 
